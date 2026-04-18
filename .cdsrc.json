@@ -1,0 +1,39 @@
+{
+  "requires": {
+    "db": {
+      "kind": "sqlite",
+      "credentials": { "database": ":memory:" }
+    },
+    "auth": {
+      "kind": "mocked",
+      "users": {
+        "alice": {
+          "password": "alice",
+          "roles": ["Requester"]
+        },
+        "bob": {
+          "password": "bob",
+          "roles": ["UnitApprover"]
+        },
+        "procurement": {
+          "password": "proc",
+          "roles": ["ProcurementReviewer"]
+        },
+        "auditor": {
+          "password": "audit",
+          "roles": ["Auditor"]
+        },
+        "admin": {
+          "password": "admin",
+          "roles": ["Admin", "Requester", "UnitApprover", "ProcurementReviewer"]
+        }
+      }
+    }
+  },
+  "odata": {
+    "flavour": "w4"
+  },
+  "fiori": {
+    "bypass_draft": true
+  }
+}

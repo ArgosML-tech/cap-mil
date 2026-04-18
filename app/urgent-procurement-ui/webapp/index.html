@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta http-equiv="Content-Type" content="text/html;charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compras Urgentes — MVP</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #appShell { height: 100%; }
+  </style>
+
+  <!-- UI5 bootstrap — standalone mode (no ushell/launchpad).
+       FE AppComponent initializes its own AppRouter and handles ListReport ↔
+       ObjectPage navigation via hash changes without requiring ushell services.
+       The ushell sandbox was removed because sap.ushell.ui5service.ShellUIService
+       is not provided by the sandbox adapter; FE depends on it and fails silently,
+       causing row-click and Create navigation to be no-ops. -->
+  <script id="sap-ui-bootstrap"
+    src="https://sapui5.hana.ondemand.com/1.145.0/resources/sap-ui-core.js"
+    data-sap-ui-libs="sap.ui.core,sap.m,sap.fe.core,sap.fe.templates"
+    data-sap-ui-flexibilityServices='[{"connector": "LocalStorageConnector"}]'
+    data-sap-ui-theme="sap_horizon"
+    data-sap-ui-compatVersion="edge"
+    data-sap-ui-async="true"
+    data-sap-ui-preload="async"
+    data-sap-ui-frameOptions="allow"
+    data-sap-ui-resourceroots='{"urgent.procurement.ui": "./"}'
+    data-sap-ui-oninit="module:sap/ui/core/ComponentSupport">
+  </script>
+</head>
+<body class="sapUiBody sapUiSizeCompact" id="content">
+  <div id="appShell"
+    data-sap-ui-component
+    data-name="urgent.procurement.ui"
+    data-id="container"
+    data-height="100%"
+    data-settings='{"id": "urgent.procurement.ui"}'>
+  </div>
+</body>
+</html>

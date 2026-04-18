@@ -1,0 +1,641 @@
+Solución: Procurement urgente con trazabilidad reforzada
+1. Objetivo del MVP
+
+Construir una aplicación que permita registrar, justificar, aprobar y trazar solicitudes de compra urgente, con evidencia documental y seguimiento básico hasta su vinculación con el proceso de compra corporativo.
+
+El MVP debe resolver el problema principal: que hoy la urgencia se gestiona por correo, llamadas y Excel, sin control suficiente ni expediente auditable.
+
+El MVP no debe rehacer el proceso de compras estándar. Debe actuar como capa de gobierno y trazabilidad previa y paralela a la compra.
+
+2. Objetivo funcional concreto
+
+El usuario debe poder:
+
+crear una solicitud urgente,
+justificar por qué no puede ir por circuito ordinario,
+adjuntar evidencias,
+enviarla a aprobación,
+hacer que recorra un flujo mínimo de revisión,
+registrar la decisión,
+dejar trazabilidad completa,
+asociar una referencia del sistema core cuando la compra se materialice,
+consultar el expediente hasta su cierre.
+3. Alcance del MVP
+3.1 Incluido en MVP
+
+El MVP incluye:
+
+alta de expediente urgente,
+guardado en borrador,
+validación mínima de campos,
+clasificación de urgencia y criticidad,
+adjuntos/evidencias,
+flujo de aprobación mínimo,
+comentarios,
+bitácora de eventos,
+bandeja de pendientes por rol,
+consulta y filtro de expedientes,
+asociación manual de referencia externa del core,
+cierre del expediente,
+dashboard básico de control.
+3.2 Fuera de alcance del MVP
+
+No entra en esta fase:
+
+creación automática de PR/PO,
+integración profunda con MM/FI,
+recepción de mercancía,
+contabilización,
+contratos,
+sourcing,
+validación avanzada de duplicidades,
+notificaciones multicanal complejas,
+motor sofisticado de SLA,
+analítica avanzada,
+regularización post-facto completa,
+workflow dinámico de n niveles.
+
+Eso puede ir en release posterior. Meterlo ahora sería un error.
+
+4. Propuesta funcional del MVP
+
+El MVP debe cubrir solo este flujo:
+
+Flujo MVP
+Solicitante crea expediente urgente.
+El sistema valida mínimos obligatorios.
+El expediente pasa a Responsable de Unidad.
+Si el responsable aprueba, pasa a Compras.
+Compras decide:
+aprobar para compra,
+devolver a solicitante,
+rechazar,
+derivar a circuito ordinario.
+Si se aprueba para compra, el expediente queda en estado Aprobado para compra.
+El usuario de compras registra manualmente la referencia externa del sistema core.
+El expediente pasa a En ejecución.
+Cuando la necesidad queda atendida, el expediente se marca Completado y luego Cerrado.
+Decisión clave para el MVP
+
+No incluir validación presupuestaria ni aprobación excepcional multinivel en la primera versión, salvo que sea obligatorio por negocio.
+Si lo metes ya, ralentizas el MVP y multiplicas las reglas.
+
+5. Roles del MVP
+5.1 Solicitante
+
+Puede:
+
+crear expediente,
+editar borrador,
+enviar,
+ver sus expedientes,
+responder devoluciones,
+adjuntar evidencias,
+añadir comentarios.
+
+No puede:
+
+aprobar,
+cerrar expedientes ajenos,
+cambiar estados de aprobación.
+5.2 Responsable de Unidad
+
+Puede:
+
+consultar expedientes de su ámbito,
+aprobar,
+devolver,
+rechazar,
+comentar.
+5.3 Compras
+
+Puede:
+
+revisar expediente aprobado por unidad,
+aprobar para compra,
+derivar a ordinario,
+rechazar,
+registrar referencia externa,
+marcar ejecución,
+completar/cerrar,
+comentar.
+5.4 Auditor / Consulta
+
+Puede:
+
+consultar expedientes,
+ver historial,
+exportar expediente.
+
+No puede editar.
+
+5.5 Administrador funcional
+
+Puede:
+
+mantener catálogos simples,
+mantener usuarios/roles si aplica vía tabla funcional,
+mantener motivos, tipos, criticidades y estados visibles.
+6. Estados del MVP
+
+Estados obligatorios:
+
+DRAFT
+PENDING_UNIT_APPROVAL
+PENDING_PROCUREMENT_REVIEW
+APPROVED_FOR_PURCHASE
+IN_EXECUTION
+COMPLETED
+REJECTED
+RETURNED
+DERIVED_TO_STANDARD
+CLOSED
+CANCELLED
+Notas
+RETURNED debe devolver control al solicitante.
+DERIVED_TO_STANDARD debe ser terminal funcional, pero consultable.
+COMPLETED y CLOSED pueden mantenerse separados para que compras cierre formalmente.
+7. Requisitos funcionales MVP
+RF-01 Crear expediente
+
+El sistema debe permitir crear un expediente urgente en borrador.
+
+Datos mínimos:
+título o descripción corta,
+descripción ampliada,
+tipo de urgencia,
+criticidad,
+fecha requerida,
+cantidad,
+ubicación de entrega/uso,
+impacto operativo,
+proveedor sugerido opcional,
+importe estimado opcional,
+adjuntos opcionales al crear.
+RF-02 Guardar borrador
+
+El solicitante debe poder guardar y reabrir un borrador antes de enviarlo.
+
+RF-03 Validar envío
+
+El sistema debe impedir el envío si faltan estos datos mínimos:
+
+descripción corta,
+justificación de urgencia,
+tipo de urgencia,
+criticidad,
+fecha requerida,
+impacto operativo.
+Regla adicional
+
+Si el tipo de urgencia requiere evidencia obligatoria, debe existir al menos un adjunto del tipo requerido.
+
+RF-04 Enviar a aprobación
+
+El solicitante debe poder enviar el expediente a revisión.
+Al enviarlo, el estado cambia a PENDING_UNIT_APPROVAL.
+
+RF-05 Aprobar / devolver / rechazar por Responsable de Unidad
+
+El responsable debe poder ejecutar tres acciones:
+
+Aprobar → PENDING_PROCUREMENT_REVIEW
+Devolver → RETURNED
+Rechazar → REJECTED
+
+Toda decisión debe registrar:
+
+usuario,
+fecha/hora,
+decisión,
+comentario obligatorio en rechazo y devolución.
+RF-06 Corregir y reenviar expediente devuelto
+
+El solicitante debe poder editar un expediente en RETURNED y reenviarlo.
+
+RF-07 Revisar por Compras
+
+Compras debe poder ejecutar cuatro acciones:
+
+Aprobar para compra → APPROVED_FOR_PURCHASE
+Devolver → RETURNED
+Rechazar → REJECTED
+Derivar a procedimiento ordinario → DERIVED_TO_STANDARD
+
+La derivación debe exigir comentario/motivo.
+
+RF-08 Registrar referencia externa
+
+Cuando el caso se materialice en el sistema core, compras debe poder registrar manualmente:
+
+tipo de documento externo,
+identificador externo,
+fecha de registro,
+comentario opcional.
+
+Al registrar referencia externa, el expediente puede pasar a IN_EXECUTION.
+
+Importante
+
+En el MVP esta referencia puede ser manual.
+No intentes integrar automáticamente con ERP en la primera salida si no es imprescindible.
+
+RF-09 Marcar completado
+
+Compras debe poder marcar el expediente como COMPLETED cuando la necesidad ya esté atendida.
+
+RF-10 Cerrar expediente
+
+Compras o usuario autorizado debe poder pasar el expediente a CLOSED.
+
+Debe exigir:
+
+motivo de cierre,
+comentario opcional.
+RF-11 Cancelar expediente
+
+Un expediente no materializado podrá cancelarse si el usuario autorizado lo decide.
+Debe registrarse motivo.
+
+RF-12 Adjuntar evidencias
+
+El sistema debe permitir adjuntar archivos al expediente en cualquier momento permitido por rol/estado.
+
+Tipos documentales mínimos:
+
+justificación,
+soporte técnico,
+presupuesto/cotización,
+imagen/evidencia,
+otro.
+RF-13 Comentarios
+
+Los usuarios autorizados deben poder agregar comentarios al expediente.
+
+Los comentarios deben registrar:
+
+autor,
+fecha/hora,
+texto,
+rol del autor.
+RF-14 Bitácora
+
+Toda acción relevante debe generar evento de trazabilidad, al menos para:
+
+creación,
+edición,
+envío,
+aprobación,
+devolución,
+rechazo,
+derivación,
+registro de referencia externa,
+cambio de estado,
+cierre,
+cancelación,
+carga de adjunto.
+RF-15 Consulta de expedientes
+
+La aplicación debe permitir listar y consultar expedientes.
+
+Filtros mínimos:
+
+estado,
+solicitante,
+unidad,
+criticidad,
+tipo de urgencia,
+fecha creación,
+fecha requerida.
+RF-16 Bandeja por rol
+
+La aplicación debe mostrar:
+
+Solicitante
+mis borradores,
+mis expedientes enviados,
+expedientes devueltos.
+Responsable de Unidad
+expedientes pendientes de su aprobación.
+Compras
+expedientes pendientes de revisión,
+expedientes aprobados para compra,
+expedientes en ejecución.
+RF-17 Dashboard básico
+
+El MVP debe mostrar al menos:
+
+total expedientes abiertos,
+expedientes por estado,
+expedientes por criticidad,
+expedientes rechazados,
+expedientes derivados a ordinario.
+
+Nada más.
+No metas KPIs sofisticados de tiempo si no tienes proceso maduro y datos consistentes.
+
+RF-18 Exportación del expediente
+
+Debe poder exportarse un expediente en formato descargable con:
+
+cabecera,
+justificación,
+estado actual,
+decisiones,
+comentarios,
+lista de adjuntos,
+bitácora,
+referencia externa si existe.
+8. Modelo de datos mínimo para el MVP
+8.1 Entidad principal: UrgentProcurementCase
+
+Campos mínimos:
+
+ID
+caseNumber
+title
+description
+requesterId
+requesterName
+requesterUnitId
+requesterUnitName
+urgencyTypeCode
+criticalityCode
+statusCode
+requiredByDate
+operationalImpact
+quantity
+uom
+deliveryLocation
+estimatedAmount
+currencyCode
+suggestedVendorName
+coreDocumentType
+coreDocumentId
+closureReasonCode
+createdAt
+createdBy
+updatedAt
+updatedBy
+8.2 Entidad: CaseApproval
+
+Campos mínimos:
+
+ID
+caseId
+stageCode
+decisionCode
+approverId
+approverName
+decisionAt
+comment
+8.3 Entidad: CaseAttachment
+
+Campos mínimos:
+
+ID
+caseId
+attachmentTypeCode
+fileName
+mimeType
+storageReference
+uploadedAt
+uploadedBy
+8.4 Entidad: CaseComment
+
+Campos mínimos:
+
+ID
+caseId
+commentText
+createdAt
+createdBy
+authorRoleCode
+8.5 Entidad: CaseEventLog
+
+Campos mínimos:
+
+ID
+caseId
+eventTypeCode
+eventAt
+actorId
+actorName
+oldStatusCode
+newStatusCode
+narrative
+8.6 Catálogos mínimos
+UrgencyType
+Criticality
+CaseStatus
+AttachmentType
+ClosureReason
+DecisionType
+
+Para el MVP, estos catálogos pueden mantenerse como tablas simples.
+
+9. Servicios / acciones requeridas para CAP
+
+Acciones mínimas del backend:
+
+Sobre expediente
+createDraft
+updateDraft
+submitCase
+cancelCase
+closeCase
+Sobre revisión
+approveByUnit
+returnByUnit
+rejectByUnit
+approveByProcurement
+returnByProcurement
+rejectByProcurement
+deriveToStandard
+Sobre seguimiento
+linkCoreReference
+markInExecution
+markCompleted
+Sobre colaboración
+addComment
+addAttachment
+Sobre consulta
+getMyInbox
+getCaseHistory
+getDashboardSummary
+10. Reglas de negocio mínimas del MVP
+RB-01
+
+Solo el solicitante puede editar un expediente en DRAFT o RETURNED.
+
+RB-02
+
+No se puede enviar un expediente incompleto.
+
+RB-03
+
+Toda aprobación, rechazo o devolución exige persistir un registro en CaseApproval.
+
+RB-04
+
+Toda transición de estado debe registrarse en CaseEventLog.
+
+RB-05
+
+Un expediente rechazado, derivado, cancelado o cerrado no se puede editar.
+
+RB-06
+
+No se puede marcar IN_EXECUTION sin registrar referencia externa, salvo parametrización excepcional.
+
+RB-07
+
+No se puede cerrar sin motivo de cierre.
+
+RB-08
+
+Rechazo, devolución y derivación deben exigir comentario.
+
+RB-09
+
+La fecha requerida no puede ser nula.
+
+RB-10
+
+La criticidad debe pertenecer a catálogo válido.
+
+11. Integraciones del MVP
+11.1 Requeridas
+
+Solo estas:
+
+autenticación/autorización corporativa,
+almacenamiento de adjuntos,
+carga manual de referencia del documento externo.
+11.2 No requeridas en MVP
+creación automática de PR/PO,
+lectura automática del estado del pedido,
+integración presupuestaria,
+integración de proveedores/materiales en tiempo real.
+Recomendación
+
+Si quieres que el MVP salga, la integración con el core debe ser manual asistida, no automática.
+
+12. Pantallas mínimas del MVP
+12.1 Lista / bandeja
+
+Con filtros y acceso al detalle.
+
+12.2 Crear / editar expediente
+
+Formulario de alta y edición.
+
+12.3 Detalle de expediente
+
+Con secciones:
+
+cabecera,
+justificación,
+datos operativos,
+adjuntos,
+comentarios,
+historial,
+decisiones,
+referencia externa.
+12.4 Pantalla de revisión
+
+Vista simplificada para Responsable de Unidad y Compras con acciones de decisión.
+
+12.5 Dashboard
+
+Vista simple con KPIs básicos.
+
+13. Requisitos no funcionales mínimos
+RNF-01 Seguridad
+
+Acceso por rol y ámbito organizativo.
+
+RNF-02 Trazabilidad
+
+Toda acción relevante debe quedar auditada.
+
+RNF-03 Usabilidad
+
+Crear un expediente simple no debe requerir más de unos pocos minutos.
+
+RNF-04 Rendimiento
+
+Listado y detalle deben responder de forma fluida con carga operativa normal.
+
+RNF-05 Integridad
+
+Los adjuntos deben quedar referenciados correctamente y no perder vínculo con el expediente.
+
+14. Criterios de aceptación del MVP
+
+El MVP se considera aceptado cuando pueda demostrarse que:
+
+un usuario crea un borrador;
+lo completa y lo envía;
+el sistema valida campos mínimos;
+el responsable de unidad aprueba, devuelve o rechaza;
+compras aprueba, devuelve, rechaza o deriva;
+cada decisión queda registrada;
+se pueden adjuntar evidencias;
+se pueden agregar comentarios;
+existe historial completo del expediente;
+se puede registrar referencia externa manual;
+el expediente puede marcarse en ejecución, completarse y cerrarse;
+existen bandejas por rol;
+existe dashboard básico;
+el expediente se puede exportar.
+15. Fuera de discusión para el MVP
+
+Te lo dejo claro para proteger el alcance:
+
+no modelar PR/PO en CAP,
+no hacer motor complejo de aprobaciones,
+no hacer integración full ERP,
+no añadir finanzas si no es obligatoria,
+no meter IA, scoring o automatismos “inteligentes”,
+no diseñar más estados de los necesarios.
+16. Decisiones funcionales cerradas para que el técnico arranque
+
+Estas son las decisiones que yo tomaría ya, sin abrir debate innecesario:
+
+Decisión 1
+
+El flujo MVP tiene dos niveles de revisión:
+
+Responsable de Unidad
+Compras
+Decisión 2
+
+La referencia del core se registra manual.
+
+Decisión 3
+
+La aprobación excepcional multinivel queda fuera del MVP.
+
+Decisión 4
+
+La validación presupuestaria queda fuera del MVP, salvo exigencia normativa innegociable.
+
+Decisión 5
+
+La detección de duplicidad será solo futura, no MVP.
+
+Decisión 6
+
+La exportación del expediente es obligatoria desde la primera versión.
+
+17. Resumen ejecutivo para desarrollo
+
+Qué se construye:
+un expediente urgente con workflow básico, evidencias, comentarios, bitácora y vínculo al core.
+
+Qué no se construye:
+el proceso de compras corporativo.
+
+Qué define el éxito del MVP:
+que un caso urgente deje de gestionarse por correo y pase a tener circuito formal, trazabilidad y consulta centralizada.

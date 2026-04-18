@@ -1,0 +1,77 @@
+{
+  "name": "urgent-procurement-mvp",
+  "version": "1.0.0",
+  "description": "MVP para gestión de compras urgentes con trazabilidad reforzada",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "watch": "cds watch",
+    "build": "cds build",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@sap/cds": "9.8.5",
+    "axios": "1.15.0",
+    "express": "4.22.1"
+  },
+  "devDependencies": {
+    "@cap-js/cds-test": "0.4.1",
+    "@cap-js/sqlite": "2.2.0",
+    "@playwright/test": "1.59.1",
+    "@sap/cds-dk": "9.8.4",
+    "playwright": "1.59.1"
+  },
+  "cds": {
+    "requires": {
+      "db": {
+        "kind": "sqlite",
+        "credentials": {
+          "database": ":memory:"
+        }
+      }
+    },
+    "auth": {
+      "kind": "mocked",
+      "users": {
+        "alice": {
+          "password": "alice",
+          "roles": [
+            "Requester"
+          ]
+        },
+        "bob": {
+          "password": "bob",
+          "roles": [
+            "UnitApprover"
+          ]
+        },
+        "procurement": {
+          "password": "proc",
+          "roles": [
+            "ProcurementReviewer"
+          ]
+        },
+        "auditor": {
+          "password": "audit",
+          "roles": [
+            "Auditor"
+          ]
+        },
+        "admin": {
+          "password": "admin",
+          "roles": [
+            "Admin",
+            "Requester",
+            "UnitApprover",
+            "ProcurementReviewer"
+          ]
+        }
+      }
+    },
+    "features": {
+      "fetch_csrf": false
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "xsappname": "urgent-procurement-mvp",
+  "tenant-mode": "dedicated",
+  "description": "Security config for Urgent Procurement MVP",
+  "scopes": [
+    { "name": "$XSAPPNAME.Requester",           "description": "Can create and manage own expedientes" },
+    { "name": "$XSAPPNAME.UnitApprover",        "description": "Can approve/return/reject expedientes from their unit" },
+    { "name": "$XSAPPNAME.ProcurementReviewer", "description": "Can review, approve, derive expedientes" },
+    { "name": "$XSAPPNAME.Auditor",             "description": "Read-only access to all expedientes" },
+    { "name": "$XSAPPNAME.Admin",               "description": "Manage catalogs and reference data" }
+  ],
+  "role-templates": [
+    {
+      "name": "Requester",
+      "description": "Solicitante de compra urgente",
+      "scope-references": [ "$XSAPPNAME.Requester" ]
+    },
+    {
+      "name": "UnitApprover",
+      "description": "Responsable de Unidad — aprobador de primer nivel",
+      "scope-references": [ "$XSAPPNAME.UnitApprover" ]
+    },
+    {
+      "name": "ProcurementReviewer",
+      "description": "Compras — aprobador de segundo nivel y gestión de ejecución",
+      "scope-references": [ "$XSAPPNAME.ProcurementReviewer" ]
+    },
+    {
+      "name": "Auditor",
+      "description": "Consulta y auditoría sin edición",
+      "scope-references": [ "$XSAPPNAME.Auditor" ]
+    },
+    {
+      "name": "Admin",
+      "description": "Administrador funcional",
+      "scope-references": [ "$XSAPPNAME.Admin" ]
+    }
+  ]
+}

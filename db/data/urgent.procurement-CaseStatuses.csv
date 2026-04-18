@@ -1,0 +1,12 @@
+code;name;isTerminal;active
+DRAFT;Borrador;false;true
+PENDING_UNIT_APPROVAL;Pendiente aprobación unidad;false;true
+PENDING_PROCUREMENT_REVIEW;Pendiente revisión compras;false;true
+APPROVED_FOR_PURCHASE;Aprobado para compra;false;true
+IN_EXECUTION;En ejecución;false;true
+COMPLETED;Completado;false;true
+RETURNED;Devuelto;false;true
+REJECTED;Rechazado;true;true
+DERIVED_TO_STANDARD;Derivado a ordinario;true;true
+CLOSED;Cerrado;true;true
+CANCELLED;Cancelado;true;true

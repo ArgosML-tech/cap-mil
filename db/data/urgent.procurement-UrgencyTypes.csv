@@ -1,0 +1,6 @@
+code;name;requiresEvidence;active
+OPERATIONAL;Operativa;true;true
+MAINTENANCE;Mantenimiento crítico;true;true
+SECURITY;Seguridad;true;true
+CONTINGENCY;Contingencia;true;true
+LOGISTIC_BREAK;Ruptura logística;false;true

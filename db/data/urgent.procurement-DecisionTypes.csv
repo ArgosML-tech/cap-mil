@@ -1,0 +1,5 @@
+code;name;active
+APPROVED;Aprobado;true
+RETURNED;Devuelto;true
+REJECTED;Rechazado;true
+DERIVED;Derivado a ordinario;true

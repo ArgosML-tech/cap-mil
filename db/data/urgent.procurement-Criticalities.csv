@@ -1,0 +1,5 @@
+code;name;sortOrder;active
+LOW;Baja;1;true
+MEDIUM;Media;2;true
+HIGH;Alta;3;true
+CRITICAL;Crítica;4;true

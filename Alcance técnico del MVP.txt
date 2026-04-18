@@ -1,0 +1,789 @@
+1. Alcance técnico del MVP
+Se construye
+modelo de dominio CAP para expediente urgente
+servicios OData para CRUD controlado
+acciones de workflow
+validaciones mínimas
+bitácora y decisiones
+comentarios
+metadatos de adjuntos
+bandejas de trabajo
+dashboard básico
+exportación de expediente
+vínculo manual con referencia del core
+No se construye
+creación automática de PR/PO
+integración real-time con S/4
+motor avanzado de aprobaciones
+presupuesto
+workflow multinivel dinámico
+detección avanzada de duplicados
+recepción/logística/finanzas
+2. Estructura propuesta del proyecto
+urgent-procurement-mvp/
+  app/
+    urgent-procurement-ui/          # Fiori elements o freestyle
+  db/
+    schema.cds
+    data/
+      urgent.procurement-UrgencyTypes.csv
+      urgent.procurement-Criticalities.csv
+      urgent.procurement-CaseStatuses.csv
+      urgent.procurement-AttachmentTypes.csv
+      urgent.procurement-ClosureReasons.csv
+      urgent.procurement-DecisionTypes.csv
+  srv/
+    urgent-procurement-service.cds
+    urgent-procurement-service.js
+    lib/
+      validations.js
+      transitions.js
+      dashboard.js
+      export.js
+  package.json
+  xs-security.json                  # si usas XSUAA
+  mta.yaml                          # si despliegas en BTP CF
+3. Modelo CDS inicial
+
+Este modelo separa bien el expediente de sus objetos de negocio de primer nivel: decisiones, adjuntos, comentarios y eventos. Esa separación te simplifica auditoría, exportación y evolución funcional.
+
+db/schema.cds
+namespace urgent.procurement;
+
+using { cuid, managed } from '@sap/cds/common';
+
+entity UrgencyTypes {
+  key code             : String(30);
+      name             : localized String(100);
+      requiresEvidence : Boolean default false;
+      active           : Boolean default true;
+}
+
+entity Criticalities {
+  key code        : String(20);
+      name        : localized String(100);
+      sortOrder   : Integer;
+      active      : Boolean default true;
+}
+
+entity CaseStatuses {
+  key code        : String(40);
+      name        : localized String(100);
+      isTerminal  : Boolean default false;
+      active      : Boolean default true;
+}
+
+entity AttachmentTypes {
+  key code        : String(30);
+      name        : localized String(100);
+      active      : Boolean default true;
+}
+
+entity ClosureReasons {
+  key code        : String(30);
+      name        : localized String(100);
+      active      : Boolean default true;
+}
+
+entity DecisionTypes {
+  key code        : String(30);
+      name        : localized String(100);
+      active      : Boolean default true;
+}
+
+entity Cases : cuid, managed {
+      caseNumber          : String(30) @readonly;
+      title               : String(120);
+      description         : LargeString;
+      justification       : LargeString;
+
+      requesterId         : String(80);
+      requesterName       : String(120);
+      requesterUnitId     : String(80);
+      requesterUnitName   : String(120);
+
+      urgencyType         : Association to UrgencyTypes;
+      criticality         : Association to Criticalities;
+      status              : Association to CaseStatuses;
+
+      requiredBy          : Timestamp;
+      operationalImpact   : LargeString;
+
+      quantity            : Decimal(13,3);
+      uom                 : String(10);
+      deliveryLocation    : String(255);
+
+      estimatedAmount     : Decimal(15,2);
+      currencyCode        : String(3);
+      suggestedVendorName : String(255);
+
+      coreDocumentType    : String(20);
+      coreDocumentId      : String(60);
+
+      closureReason       : Association to ClosureReasons;
+      closureComment      : String(500);
+
+      approvals           : Composition of many CaseApprovals
+                            on approvals.case = $self;
+      attachments         : Composition of many CaseAttachments
+                            on attachments.case = $self;
+      comments            : Composition of many CaseComments
+                            on comments.case = $self;
+      events              : Composition of many CaseEventLogs
+                            on events.case = $self;
+}
+
+entity CaseApprovals : cuid, managed {
+      case                : Association to Cases not null;
+      stageCode           : String(40);      // UNIT / PROCUREMENT
+      decision            : Association to DecisionTypes;
+      approverId          : String(80);
+      approverName        : String(120);
+      comment             : String(1000);
+}
+
+entity CaseAttachments : cuid, managed {
+      case                : Association to Cases not null;
+      attachmentType      : Association to AttachmentTypes;
+      fileName            : String(255);
+      mimeType            : String(100);
+      storageReference    : String(500);     // object store / DMS / repo
+}
+
+entity CaseComments : cuid, managed {
+      case                : Association to Cases not null;
+      authorRoleCode      : String(40);
+      commentText         : String(2000);
+}
+
+entity CaseEventLogs : cuid, managed {
+      case                : Association to Cases not null;
+      eventTypeCode       : String(50);
+      actorId             : String(80);
+      actorName           : String(120);
+      oldStatusCode       : String(40);
+      newStatusCode       : String(40);
+      narrative           : String(2000);
+}
+4. Servicio CAP
+
+La idea aquí es exponer catálogos de solo lectura, la entidad principal y las acciones de negocio que gobiernan las transiciones de estado. En CAP, las acciones bound/unbound son un patrón natural para encapsular lógica de negocio y pueden protegerse con roles igual que las entidades.
+
+srv/urgent-procurement-service.cds
+using { urgent.procurement as db } from '../db/schema';
+
+service UrgentProcurementService @(requires: 'authenticated-user') {
+
+  @readonly entity UrgencyTypes    as projection on db.UrgencyTypes;
+  @readonly entity Criticalities   as projection on db.Criticalities;
+  @readonly entity CaseStatuses    as projection on db.CaseStatuses;
+  @readonly entity AttachmentTypes as projection on db.AttachmentTypes;
+  @readonly entity ClosureReasons  as projection on db.ClosureReasons;
+  @readonly entity DecisionTypes   as projection on db.DecisionTypes;
+
+  entity Cases as projection on db.Cases actions {
+    action submitCase() returns Cases;
+    @requires: 'UnitApprover'
+    action approveByUnit(comment : String(1000)) returns Cases;
+    @requires: 'UnitApprover'
+    action returnByUnit(comment : String(1000)) returns Cases;
+    @requires: 'UnitApprover'
+    action rejectByUnit(comment : String(1000)) returns Cases;
+
+    @requires: 'ProcurementReviewer'
+    action approveByProcurement(comment : String(1000)) returns Cases;
+    @requires: 'ProcurementReviewer'
+    action returnByProcurement(comment : String(1000)) returns Cases;
+    @requires: 'ProcurementReviewer'
+    action rejectByProcurement(comment : String(1000)) returns Cases;
+    @requires: 'ProcurementReviewer'
+    action deriveToStandard(comment : String(1000)) returns Cases;
+
+    @requires: 'ProcurementReviewer'
+    action linkCoreReference(
+      coreDocumentType : String(20),
+      coreDocumentId   : String(60),
+      comment          : String(500)
+    ) returns Cases;
+
+    @requires: 'ProcurementReviewer'
+    action markInExecution() returns Cases;
+
+    @requires: 'ProcurementReviewer'
+    action markCompleted(comment : String(500)) returns Cases;
+
+    @requires: 'ProcurementReviewer'
+    action closeCase(
+      closureReason_code : String(30),
+      comment            : String(500)
+    ) returns Cases;
+
+    action cancelCase(comment : String(500)) returns Cases;
+    action addComment(commentText : String(2000)) returns db.CaseComments;
+  };
+
+  entity CaseApprovals   as projection on db.CaseApprovals;
+  entity CaseAttachments as projection on db.CaseAttachments;
+  entity CaseComments    as projection on db.CaseComments;
+  @readonly entity CaseEventLogs as projection on db.CaseEventLogs;
+
+  type DashboardSummary {
+    openCases                : Integer;
+    pendingUnitApproval      : Integer;
+    pendingProcurementReview : Integer;
+    approvedForPurchase      : Integer;
+    inExecution              : Integer;
+    rejected                 : Integer;
+    derivedToStandard        : Integer;
+  }
+
+  function getDashboardSummary() returns DashboardSummary;
+}
+5. Reglas de autorización
+
+En CAP puedes aplicar @requires a nivel de servicio, entidad y acción. Para el MVP, te recomiendo esta matriz simple.
+
+Roles
+authenticated-user
+Requester
+UnitApprover
+ProcurementReviewer
+Auditor
+Admin
+Reglas
+servicio completo: authenticated-user
+acciones de unidad: UnitApprover
+acciones de compras: ProcurementReviewer
+lectura global adicional: Auditor
+catálogos mantenidos solo por Admin si luego expones mantenimiento
+Regla de ámbito
+
+No te basta con el rol. Necesitas además filtrado por ámbito:
+
+solicitante ve sus casos
+aprobador de unidad ve casos de su unidad
+compras ve todos o los de su ámbito
+
+Ese filtro lo haría en handlers before READ usando atributos de usuario o una tabla de mapping.
+
+6. Máquina de estados del MVP
+Estados
+DRAFT
+PENDING_UNIT_APPROVAL
+PENDING_PROCUREMENT_REVIEW
+APPROVED_FOR_PURCHASE
+IN_EXECUTION
+COMPLETED
+RETURNED
+REJECTED
+DERIVED_TO_STANDARD
+CLOSED
+CANCELLED
+Transiciones permitidas
+DRAFT -> PENDING_UNIT_APPROVAL por submitCase
+RETURNED -> PENDING_UNIT_APPROVAL por submitCase
+PENDING_UNIT_APPROVAL -> PENDING_PROCUREMENT_REVIEW por approveByUnit
+PENDING_UNIT_APPROVAL -> RETURNED por returnByUnit
+PENDING_UNIT_APPROVAL -> REJECTED por rejectByUnit
+PENDING_PROCUREMENT_REVIEW -> APPROVED_FOR_PURCHASE por approveByProcurement
+PENDING_PROCUREMENT_REVIEW -> RETURNED por returnByProcurement
+PENDING_PROCUREMENT_REVIEW -> REJECTED por rejectByProcurement
+PENDING_PROCUREMENT_REVIEW -> DERIVED_TO_STANDARD por deriveToStandard
+APPROVED_FOR_PURCHASE -> IN_EXECUTION por linkCoreReference o markInExecution
+IN_EXECUTION -> COMPLETED por markCompleted
+COMPLETED -> CLOSED por closeCase
+DRAFT -> CANCELLED por cancelCase
+RETURNED -> CANCELLED por cancelCase
+Estados terminales
+REJECTED
+DERIVED_TO_STANDARD
+CLOSED
+CANCELLED
+7. Validaciones obligatorias
+Al crear borrador
+
+No bloquees casi nada. Solo:
+
+title
+description
+Al enviar
+
+Bloquea si falta:
+
+title
+description
+justification
+urgencyType
+criticality
+requiredBy
+operationalImpact
+Al rechazar / devolver / derivar
+
+Comentario obligatorio.
+
+Al pasar a ejecución
+
+Debe existir:
+
+coreDocumentType
+coreDocumentId
+Al cerrar
+
+Debe existir:
+
+closureReason
+8. Implementación Node.js del servicio
+
+CAP en Node.js está pensado para esto: definir el servicio en CDS y poner la lógica en un cds.ApplicationService con handlers before/on/after. Eso te permite centralizar validaciones, autorizaciones específicas y persistencia transaccional de varias entidades en una sola acción.
+
+srv/urgent-procurement-service.js
+const cds = require('@sap/cds')
+
+const STATUS = {
+  DRAFT: 'DRAFT',
+  PENDING_UNIT_APPROVAL: 'PENDING_UNIT_APPROVAL',
+  PENDING_PROCUREMENT_REVIEW: 'PENDING_PROCUREMENT_REVIEW',
+  APPROVED_FOR_PURCHASE: 'APPROVED_FOR_PURCHASE',
+  IN_EXECUTION: 'IN_EXECUTION',
+  COMPLETED: 'COMPLETED',
+  RETURNED: 'RETURNED',
+  REJECTED: 'REJECTED',
+  DERIVED_TO_STANDARD: 'DERIVED_TO_STANDARD',
+  CLOSED: 'CLOSED',
+  CANCELLED: 'CANCELLED'
+}
+
+module.exports = class UrgentProcurementService extends cds.ApplicationService {
+  async init() {
+    const { Cases, CaseApprovals, CaseComments, CaseEventLogs } = this.entities
+
+    this.before('CREATE', Cases, this.beforeCreateCase)
+    this.before('UPDATE', Cases, this.beforeUpdateCase)
+
+    this.on('submitCase', Cases, req => this.submitCase(req))
+    this.on('approveByUnit', Cases, req => this.approveByUnit(req))
+    this.on('returnByUnit', Cases, req => this.returnByUnit(req))
+    this.on('rejectByUnit', Cases, req => this.rejectByUnit(req))
+
+    this.on('approveByProcurement', Cases, req => this.approveByProcurement(req))
+    this.on('returnByProcurement', Cases, req => this.returnByProcurement(req))
+    this.on('rejectByProcurement', Cases, req => this.rejectByProcurement(req))
+    this.on('deriveToStandard', Cases, req => this.deriveToStandard(req))
+
+    this.on('linkCoreReference', Cases, req => this.linkCoreReference(req))
+    this.on('markInExecution', Cases, req => this.markInExecution(req))
+    this.on('markCompleted', Cases, req => this.markCompleted(req))
+    this.on('closeCase', Cases, req => this.closeCase(req))
+    this.on('cancelCase', Cases, req => this.cancelCase(req))
+    this.on('addComment', Cases, req => this.addComment(req))
+
+    this.on('getDashboardSummary', req => this.getDashboardSummary(req))
+
+    return super.init()
+  }
+
+  beforeCreateCase(req) {
+    req.data.status_code ??= STATUS.DRAFT
+    req.data.caseNumber ??= `UC-${Date.now()}`
+    req.data.requesterId ??= req.user.id
+    req.data.requesterName ??= req.user.attr?.name || req.user.id
+  }
+
+  beforeUpdateCase(req) {
+    // Bloquear edición si no está en DRAFT o RETURNED
+    // Validar ownership si el rol es Requester
+  }
+
+  async submitCase(req) {
+    return this._transition(req, {
+      from: [STATUS.DRAFT, STATUS.RETURNED],
+      to: STATUS.PENDING_UNIT_APPROVAL,
+      validate: this._validateSubmit.bind(this)
+    })
+  }
+
+  async approveByUnit(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_UNIT_APPROVAL,
+      to: STATUS.PENDING_PROCUREMENT_REVIEW,
+      stage: 'UNIT',
+      decision: 'APPROVED'
+    })
+  }
+
+  async returnByUnit(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_UNIT_APPROVAL,
+      to: STATUS.RETURNED,
+      stage: 'UNIT',
+      decision: 'RETURNED',
+      requireComment: true
+    })
+  }
+
+  async rejectByUnit(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_UNIT_APPROVAL,
+      to: STATUS.REJECTED,
+      stage: 'UNIT',
+      decision: 'REJECTED',
+      requireComment: true
+    })
+  }
+
+  async approveByProcurement(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_PROCUREMENT_REVIEW,
+      to: STATUS.APPROVED_FOR_PURCHASE,
+      stage: 'PROCUREMENT',
+      decision: 'APPROVED'
+    })
+  }
+
+  async returnByProcurement(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_PROCUREMENT_REVIEW,
+      to: STATUS.RETURNED,
+      stage: 'PROCUREMENT',
+      decision: 'RETURNED',
+      requireComment: true
+    })
+  }
+
+  async rejectByProcurement(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_PROCUREMENT_REVIEW,
+      to: STATUS.REJECTED,
+      stage: 'PROCUREMENT',
+      decision: 'REJECTED',
+      requireComment: true
+    })
+  }
+
+  async deriveToStandard(req) {
+    return this._decisionTransition(req, {
+      from: STATUS.PENDING_PROCUREMENT_REVIEW,
+      to: STATUS.DERIVED_TO_STANDARD,
+      stage: 'PROCUREMENT',
+      decision: 'DERIVED',
+      requireComment: true
+    })
+  }
+
+  async linkCoreReference(req) {
+    const { ID } = req.params[0]
+    const { coreDocumentType, coreDocumentId, comment } = req.data
+    if (!coreDocumentType || !coreDocumentId) req.error(400, 'Core reference is mandatory')
+
+    const tx = cds.tx(req)
+    const current = await tx.read('urgent.procurement.Cases', ID)
+    if (!current) req.error(404, 'Case not found')
+    if (current.status_code !== STATUS.APPROVED_FOR_PURCHASE) {
+      req.error(400, 'Invalid state transition')
+    }
+
+    await tx.update('urgent.procurement.Cases', ID).set({
+      coreDocumentType,
+      coreDocumentId,
+      status_code: STATUS.IN_EXECUTION
+    })
+
+    await this._logEvent(tx, ID, req, 'CORE_REFERENCE_LINKED', STATUS.APPROVED_FOR_PURCHASE, STATUS.IN_EXECUTION, comment)
+    return tx.read('urgent.procurement.Cases', ID)
+  }
+
+  async markInExecution(req) {
+    return this._transition(req, {
+      from: STATUS.APPROVED_FOR_PURCHASE,
+      to: STATUS.IN_EXECUTION,
+      validate: this._validateCoreReferenceExists.bind(this)
+    })
+  }
+
+  async markCompleted(req) {
+    return this._transition(req, {
+      from: STATUS.IN_EXECUTION,
+      to: STATUS.COMPLETED
+    })
+  }
+
+  async closeCase(req) {
+    const { closureReason_code } = req.data
+    if (!closureReason_code) req.error(400, 'Closure reason is mandatory')
+    return this._transition(req, {
+      from: STATUS.COMPLETED,
+      to: STATUS.CLOSED,
+      patch: {
+        closureReason_code,
+        closureComment: req.data.comment || null
+      }
+    })
+  }
+
+  async cancelCase(req) {
+    return this._transition(req, {
+      from: [STATUS.DRAFT, STATUS.RETURNED],
+      to: STATUS.CANCELLED
+    })
+  }
+
+  async addComment(req) {
+    const { ID } = req.params[0]
+    const { commentText } = req.data
+    if (!commentText) req.error(400, 'Comment is mandatory')
+
+    const tx = cds.tx(req)
+    const record = {
+      case_ID: ID,
+      authorRoleCode: this._resolveAuthorRole(req),
+      commentText
+    }
+    await tx.create('urgent.procurement.CaseComments', record)
+    await this._logEvent(tx, ID, req, 'COMMENT_ADDED', null, null, commentText)
+    return record
+  }
+
+  async getDashboardSummary(req) {
+    const tx = cds.tx(req)
+    const rows = await tx.run(SELECT.from('urgent.procurement.Cases').columns('status_code'))
+    const count = code => rows.filter(r => r.status_code === code).length
+    return {
+      openCases: rows.filter(r => !['CLOSED','CANCELLED','REJECTED','DERIVED_TO_STANDARD'].includes(r.status_code)).length,
+      pendingUnitApproval: count(STATUS.PENDING_UNIT_APPROVAL),
+      pendingProcurementReview: count(STATUS.PENDING_PROCUREMENT_REVIEW),
+      approvedForPurchase: count(STATUS.APPROVED_FOR_PURCHASE),
+      inExecution: count(STATUS.IN_EXECUTION),
+      rejected: count(STATUS.REJECTED),
+      derivedToStandard: count(STATUS.DERIVED_TO_STANDARD)
+    }
+  }
+
+  async _transition(req, cfg) {
+    const { ID } = req.params[0]
+    const tx = cds.tx(req)
+    const current = await tx.read('urgent.procurement.Cases', ID)
+    if (!current) req.error(404, 'Case not found')
+
+    const allowed = Array.isArray(cfg.from) ? cfg.from : [cfg.from]
+    if (!allowed.includes(current.status_code)) req.error(400, 'Invalid state transition')
+
+    if (cfg.validate) await cfg.validate(req, current)
+
+    const patch = { status_code: cfg.to, ...(cfg.patch || {}) }
+    await tx.update('urgent.procurement.Cases', ID).set(patch)
+    await this._logEvent(tx, ID, req, 'STATUS_CHANGED', current.status_code, cfg.to, null)
+
+    return tx.read('urgent.procurement.Cases', ID)
+  }
+
+  async _decisionTransition(req, cfg) {
+    const { comment } = req.data
+    if (cfg.requireComment && !comment) req.error(400, 'Comment is mandatory')
+
+    const { ID } = req.params[0]
+    const tx = cds.tx(req)
+    const current = await tx.read('urgent.procurement.Cases', ID)
+    if (!current) req.error(404, 'Case not found')
+    if (current.status_code !== cfg.from) req.error(400, 'Invalid state transition')
+
+    await tx.create('urgent.procurement.CaseApprovals', {
+      case_ID: ID,
+      stageCode: cfg.stage,
+      decision_code: cfg.decision,
+      approverId: req.user.id,
+      approverName: req.user.attr?.name || req.user.id,
+      comment: comment || null
+    })
+
+    await tx.update('urgent.procurement.Cases', ID).set({ status_code: cfg.to })
+    await this._logEvent(tx, ID, req, `DECISION_${cfg.decision}`, current.status_code, cfg.to, comment || null)
+
+    return tx.read('urgent.procurement.Cases', ID)
+  }
+
+  async _validateSubmit(req, current) {
+    const mandatory = [
+      ['title', current.title],
+      ['description', current.description],
+      ['justification', current.justification],
+      ['urgencyType', current.urgencyType_code],
+      ['criticality', current.criticality_code],
+      ['requiredBy', current.requiredBy],
+      ['operationalImpact', current.operationalImpact]
+    ]
+    const missing = mandatory.filter(([_, v]) => !v).map(([k]) => k)
+    if (missing.length) req.error(400, `Missing mandatory fields: ${missing.join(', ')}`)
+  }
+
+  async _validateCoreReferenceExists(req, current) {
+    if (!current.coreDocumentType || !current.coreDocumentId) {
+      req.error(400, 'Core reference is mandatory')
+    }
+  }
+
+  async _logEvent(tx, caseId, req, eventTypeCode, oldStatusCode, newStatusCode, narrative) {
+    await tx.create('urgent.procurement.CaseEventLogs', {
+      case_ID: caseId,
+      eventTypeCode,
+      actorId: req.user.id,
+      actorName: req.user.attr?.name || req.user.id,
+      oldStatusCode,
+      newStatusCode,
+      narrative
+    })
+  }
+
+  _resolveAuthorRole(req) {
+    if (req.user.is('ProcurementReviewer')) return 'PROCUREMENT'
+    if (req.user.is('UnitApprover')) return 'UNIT'
+    if (req.user.is('Auditor')) return 'AUDITOR'
+    return 'REQUESTER'
+  }
+}
+9. Requisitos técnicos de implementación
+9.1 Persistencia
+base HANA o SQLite para desarrollo
+Cases como agregado principal
+CaseApprovals, CaseComments, CaseEventLogs, CaseAttachments como composiciones
+9.2 Numeración
+caseNumber generado en backend
+formato simple MVP: UC-<timestamp> o secuencial si montas numbering service
+9.3 Adjuntos
+
+Para el MVP, mi recomendación es:
+
+en CAP guardar solo metadatos
+binario fuera de la tabla, en object store, SAP DMS o repositorio documental
+storageReference apunta al objeto real
+
+Eso evita inflar la BD y simplifica despliegue.
+
+9.4 Transaccionalidad
+
+Cada acción de negocio debe ejecutarse en una sola transacción:
+
+cambio de estado
+inserción en CaseApprovals si aplica
+inserción en CaseEventLogs
+9.5 Filtros por rol
+
+Implementa restricciones de lectura:
+
+solicitante: requesterId = $user.id
+aprobador unidad: requesterUnitId in unidades_del_usuario
+compras/auditor: lectura más amplia
+10. Seeds iniciales
+db/data/urgent.procurement-CaseStatuses.csv
+code;name;isTerminal;active
+DRAFT;Borrador;false;true
+PENDING_UNIT_APPROVAL;Pendiente aprobación unidad;false;true
+PENDING_PROCUREMENT_REVIEW;Pendiente revisión compras;false;true
+APPROVED_FOR_PURCHASE;Aprobado para compra;false;true
+IN_EXECUTION;En ejecución;false;true
+COMPLETED;Completado;false;true
+RETURNED;Devuelto;false;true
+REJECTED;Rechazado;true;true
+DERIVED_TO_STANDARD;Derivado a ordinario;true;true
+CLOSED;Cerrado;true;true
+CANCELLED;Cancelado;true;true
+db/data/urgent.procurement-Criticalities.csv
+code;name;sortOrder;active
+LOW;Baja;1;true
+MEDIUM;Media;2;true
+HIGH;Alta;3;true
+CRITICAL;Crítica;4;true
+db/data/urgent.procurement-UrgencyTypes.csv
+code;name;requiresEvidence;active
+OPERATIONAL;Operativa;true;true
+MAINTENANCE;Mantenimiento crítico;true;true
+SECURITY;Seguridad;true;true
+CONTINGENCY;Contingencia;true;true
+LOGISTIC_BREAK;Ruptura logística;false;true
+db/data/urgent.procurement-DecisionTypes.csv
+code;name;active
+APPROVED;Aprobado;true
+RETURNED;Devuelto;true
+REJECTED;Rechazado;true
+DERIVED;Derivado a ordinario;true
+11. Contrato de integración con el core en MVP
+
+No integres todavía con S/4. Define solo este contrato interno:
+
+Campos
+coreDocumentType
+coreDocumentId
+Reglas
+solo compras puede grabarlos
+deben existir antes de IN_EXECUTION
+se incluyen en exportación y detalle
+Evolución futura
+
+Cuando sí integres, CAP permite declarar y conectar required services desde cds.requires y consumirlos como servicios remotos. Eso encaja bien para una fase 2 con S/4 o APIs BTP.
+
+12. Exportación del expediente
+Contenido mínimo
+cabecera
+justificación
+estado actual
+histórico de decisiones
+comentarios
+adjuntos
+eventos
+referencia core
+datos de cierre
+Técnica
+
+Para el MVP:
+
+endpoint custom GET /Cases(ID)/export
+genera JSON o PDF simple
+no intentes layout complejo en la primera iteración
+13. Definición de done técnica
+
+El MVP está listo cuando:
+
+el modelo despliega sin parches
+las acciones exponen transiciones válidas
+los roles bloquean acciones no autorizadas
+cada decisión crea aprobación y evento
+cada transición crea evento
+no se puede enviar un expediente incompleto
+no se puede pasar a ejecución sin referencia core
+las bandejas leen correctamente por rol
+el dashboard devuelve totales consistentes
+la exportación devuelve expediente completo
+14. Orden real de desarrollo
+Sprint 1
+schema.cds
+catálogos seed
+servicio CDS
+CRUD de Cases
+estados base
+create/update draft
+Sprint 2
+acciones submitCase, approveByUnit, returnByUnit, rejectByUnit
+validaciones
+CaseEventLogs
+CaseApprovals
+Sprint 3
+acciones de compras
+vínculo core
+markCompleted, closeCase, cancelCase
+CaseComments
+filtros de bandeja
+Sprint 4
+CaseAttachments
+dashboard
+exportación
+hardening de autorizaciones
+15. Mi recomendación técnica, sin adornos
+
+No modeles el expediente como una PR disfrazada.
+Modela un aggregate root Cases con acciones de negocio y objetos subordinados claros:
+
+CaseApprovals
+CaseComments
+CaseAttachments
+CaseEventLogs
+
+Ese diseño encaja con CAP, te mantiene limpio el dominio y evita el error clásico de mezclar workflow, auditoría y documento transaccional en una sola tabla.

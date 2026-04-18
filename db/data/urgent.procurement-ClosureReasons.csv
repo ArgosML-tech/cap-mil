@@ -1,0 +1,6 @@
+code;name;active
+NEED_FULFILLED;Necesidad atendida;true
+CANCELLED_BY_BUSINESS;Cancelado por negocio;true
+DUPLICATE;Duplicado detectado;true
+DERIVED_RESOLVED;Resuelto por circuito ordinario;true
+OTHER;Otro motivo;true

@@ -1,0 +1,102 @@
+{
+  "_version": "1.65.0",
+
+  "sap.app": {
+    "id":          "urgent.procurement.ui",
+    "type":        "application",
+    "title":       "{{appTitle}}",
+    "description": "{{appDescription}}",
+    "applicationVersion": { "version": "1.0.0" },
+    "dataSources": {
+      "mainService": {
+        "uri":  "/odata/v4/UrgentProcurementService/",
+        "type": "OData",
+        "settings": { "odataVersion": "4.0" }
+      }
+    }
+  },
+
+  "sap.ui": {
+    "technology": "UI5",
+    "fullWidth": false
+  },
+
+  "sap.ui5": {
+    "dependencies": {
+      "minUI5Version": "1.120.0",
+      "libs": {
+        "sap.ui.core":      {},
+        "sap.m":            {},
+        "sap.fe.templates": {}
+      }
+    },
+    "models": {
+      "": {
+        "dataSource": "mainService",
+        "preload":    true,
+        "settings": {
+          "synchronizationMode": "None",
+          "operationMode":       "Server",
+          "autoExpandSelect":    true
+        }
+      },
+      "i18n": {
+        "type": "sap.ui.model.resource.ResourceModel",
+        "settings": {
+          "bundleName": "urgent.procurement.ui.i18n.i18n"
+        }
+      }
+    },
+    "routing": {
+      "config": {},
+      "routes": [
+        {
+          "name":    "CasesList",
+          "pattern": ":?query:",
+          "target":  "CasesListTarget"
+        },
+        {
+          "name":    "CasesObjectPage",
+          "pattern": "Cases({key}):?query:",
+          "target":  "CasesObjectPageTarget"
+        }
+      ],
+      "targets": {
+        "CasesListTarget": {
+          "type": "Component",
+          "id":   "CasesListTarget",
+          "name": "sap.fe.templates.ListReport",
+          "options": {
+            "settings": {
+              "contextPath": "/Cases",
+              "initialLoad": true,
+              "navigation": {
+                "Cases": {
+                  "detail": { "route": "CasesObjectPage" }
+                }
+              },
+              "controlConfiguration": {
+                "@com.sap.vocabularies.UI.v1.LineItem": {
+                  "tableSettings": {
+                    "creationMode": { "name": "NewPage", "route": "CasesObjectPage" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "CasesObjectPageTarget": {
+          "type": "Component",
+          "id":   "CasesObjectPageTarget",
+          "name": "sap.fe.templates.ObjectPage",
+          "options": {
+            "settings": {
+              "contextPath": "/Cases",
+              "editableHeaderContent": false
+            }
+          }
+        }
+      }
+    }
+  }
+}
